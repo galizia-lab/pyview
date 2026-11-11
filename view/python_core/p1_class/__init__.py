@@ -216,9 +216,9 @@ class P1SingleWavelengthAbstract(ABC):
 
         # if this is a dataset taken together with another trace, e.g. MS or FID measurement
         # or single cell electrophysiology
-        # add that trace to the top left corner
+        # add that trace to the bottom left corner
         if flags["LE_AddMSTrace"]:
-            # add MS trace to the top
+            # add MS trace to the bottom left
             bleach_corrected_raw_data = add_MS_trace(
                 bleach_corrected_raw_data,
                 p1_metadata,

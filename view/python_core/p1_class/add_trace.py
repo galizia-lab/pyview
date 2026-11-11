@@ -1,8 +1,7 @@
 """
-Add a trace to the top left of the window, assuming no interesting data is there.
+Add a trace to the bottom left of the window, assuming no interesting data is there.
 Created June 2025, galizia.
 MS trace to be added
-
 
 """
 
@@ -22,7 +21,13 @@ def add_MS_trace(data_in: np.ndarray, p1_metadata, flags, p1_extra_metadata):
         pl.Path(flags["STG_MotherOfAllFolders"])
         / p1_extra_metadata["filepath"]
     )  # this starts at 01_DATA
+    # if it crashes here, maybe you wanted to add an MS trace but the file is not there. Check the path in flags["STG_MotherOfAllFolders"] and p1_extra_metadata["filepath"]
+    # change the flag LE_AddMSTrace to false!
+    #e.g. Or47a_MTPL Project/01_DATA/AL_260925a_long/MEHE-2a_NPL.D/tic_back.csv
     if ms_data_file.exists():
+        print(f"add_trace.py: Adding MS trace from {ms_data_file}")
+        # I would have preferred using the logger, but it is not available here
+        
         ms_data_df = pd.read_csv(ms_data_file, header=2)
         # data is in the second column, time in first
         ms_data = ms_data_df.iloc[:, 1].values
@@ -33,7 +38,7 @@ def add_MS_trace(data_in: np.ndarray, p1_metadata, flags, p1_extra_metadata):
         # Input parameters
         # t_ms = p1_extra_metadata['FIDfreq']   # how many ms per imaging frame
         t_movie = p1_metadata.trial_ticks  # how many ms per movie frame
-        x_size = 15  # Patch size to be inserted into movie
+        ms_square_size = 15  # Patch size to be inserted into movie
 
         # Time vectors
         num_movie_frames = data_in.shape[2]  # time points in imaging data
@@ -60,9 +65,9 @@ def add_MS_trace(data_in: np.ndarray, p1_metadata, flags, p1_extra_metadata):
         )  # Normalize to [0,1]
         ms_scaled = ms_scaled * (q80 - q20) + q20  # Scale to [q20, q80]
 
-        # Step 3: Copy into upper-left corner of each frame
+        # Step 3: Copy into bottom-left corner of each frame
         for t in range(num_movie_frames):
-            data_in[:x_size, :x_size, t] = ms_scaled[t]
+            data_in[:ms_square_size, :ms_square_size, t] = ms_scaled[t]
     else:
         # file does not exist, do nothing
         pass
