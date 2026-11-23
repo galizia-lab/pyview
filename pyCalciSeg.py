@@ -11,10 +11,9 @@ Pipeline:
 
 
 - todo
-add local correlation-based segmentation option
-add ICA-based segmentation option
 insert into a pipeline with pyCalciView
 externalize parameters (thresholds, etc.) and flag options
+add .area information
 
 '''
 
@@ -93,6 +92,7 @@ def main():
         print("Using correlation-based segmentation. Wait a sec...")
          # 2) Run segmentation pipeline, type 2. 
         proj, seeds, rois = run_correlation_segmentation(movie)
+        print("Done correlation-based segmentation. ")
 
 
     elif CS_config.CS_proj_method == 'ica':
