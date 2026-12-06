@@ -3,6 +3,8 @@ import inspect
 from collections.abc import Callable
 
 import numpy as np
+import scipy
+import os
 
 from view.python_core.ctvs.chunk_ctv_funcs_from_fidor import (
     ctv_for_FIDOR_chunks_with_minmax_indices,
@@ -594,25 +596,24 @@ def ctv_chunk_magnitude_basic(
 
 
 def get_custom_ctv_method(file, function_name):
+    if not os.path.isfile(file):
+        raise FileNotFoundError(f"{file} does not exist")
 
+    namespace = {"np": np, "scipy": scipy}
     with open(file) as fh:
-        import scipy
+        exec(compile(fh.read(), file, "exec"), namespace)
 
-        exec(
-            compile(fh.read(), "<string>", "exec"),
-            {"np": np, "scipy": scipy},
-            locals(),
-        )
-        ctv_method = locals()[function_name]
+    if function_name not in namespace:
+        raise AttributeError(f"The function '{function_name}' is not defined in {file}")
+    ctv_method = namespace[function_name]
 
-    assert callable(
-        ctv_method
-    ), f"The function '{function_name}' in {file} is not a function."
-    assert inspect.signature(ctv_method) == inspect.signature(
-        ctv_dummy
-    ), f"The function '{function_name}' in {file} has an incorrect signature to be a CTV method"
-
+    assert callable(ctv_method), f"'{function_name}' in {file} is not a function."
+    assert inspect.signature(ctv_method) == inspect.signature(ctv_dummy), (
+        f"The function '{function_name}' in {file} has an incorrect signature "
+        "to be a CTV method"
+    )
     return ctv_method
+
 
 
 def get_ctv_function(ctv_method, ctv_method_file):

@@ -310,7 +310,7 @@ def add_time_columns(metadata_df):
         return f"{hours:02d}:{minutes:02d}:{secs:02d}"
 
     metadata_df["StartTime"] = start_time.dt.strftime("%H:%M:%S").fillna("none")
-    metadata_df["RelStartTime"] = relative_seconds.map(_hh_mm_ss)
+    metadata_df["MTime"] = relative_seconds.map(_hh_mm_ss)
     return metadata_df
 
 
