@@ -227,7 +227,9 @@ RM_ROITrace,Output,Indicates the file from which component masks are sourced,"0 
 3 : read the .roi file created in ILTIS
 4 : read the .roi.tif file created by a processing pipeline
 5 : read the .area.tif file created in ILTIS
-6 : use a fictive ROI with uniform weight over the entire frame",int,3,,
+6 : use a fictive ROI with uniform weight over the entire frame
+7 : read a labels layer saved from napari as a .tif file (0 = background, every other value is one ROI). Optional ROI names in a file ending with .labels_names.csv (header: index,name)
+8 : read a shapes layer saved from napari as a .csv file (polygons, rectangles, ellipses). Optional ROI names in a file ending with .shapes_names.csv (header: index,name)",int,3,,
 SO_MV_scalemax,Output,value to scale maximum to with SO_indivdiualScale or mv_individualScale equals 0,,float,1,,
 SO_MV_scalemin,Output,corresponding value for minimum,,float,0,,
 LE_CalcMethod,CalcSignals,integer indicating the method used for calculating a biologically relevant signal from raw movie data. Used in view/python_core/calc_methods.py,"0: sig1 = raw1 / 1000

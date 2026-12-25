@@ -152,6 +152,10 @@ def check_get_file_existence_in_folder(folder, stems, possible_extensions):
     """
 
     folder_path = pl.Path(folder)
+    # Zeiss format has an .mdb extension, which is not used in the pipeline, so remove it as a possibility.
+    stems = stems + [s.rsplit('.', 1)[0] for s in stems if '.' in s]
+    # so 'LF_261210d_Cal520_PN.mdb' will be ['LF_261210d_Cal520_PN.mdb','LF_261210d_Cal520_PN']
+
     paths = [
         folder_path / f"{stem}{ext}"
         for stem, ext in product(stems, possible_extensions)

@@ -4,6 +4,7 @@ from view.python_core.rois.iltis_rois.text_based import (
     PolygonILTISROIData,
 )
 from view.python_core.rois.iltis_rois.tiff_based import SpatialFootprintROIData
+from view.python_core.rois.napari_rois import NAPARIShapeROIData
 
 __all__ = [
     "SpatialFootprintROIData",
@@ -11,4 +12,5 @@ __all__ = [
     "PolygonILTISROIData",
     "TIFFIDLROIData",
     "SquareIDLROIData",
+    "NAPARIShapeROIData",
 ]

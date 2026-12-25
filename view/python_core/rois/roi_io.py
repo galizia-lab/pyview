@@ -1,6 +1,9 @@
 import logging
 import typing
 from abc import ABC, abstractmethod
+from pathlib import Path
+
+import numpy as np
 
 from view.python_core.areas import AreaMaskIO
 from view.python_core.flags import FlagsManager
@@ -13,6 +16,7 @@ from view.python_core.rois.iltis_rois.text_based import (
     PolygonILTISROIData,
 )
 from view.python_core.rois.iltis_rois.tiff_based import SpatialFootprintROIData
+from view.python_core.rois.napari_rois import NAPARIShapeROIData
 from view.python_core.rois.non_file_based_rois import UniformROIData
 
 
@@ -331,6 +335,132 @@ class ILTISAreaROIFileIO(ILTISTiffROIFileIO):
         return [flags.get_area_dir_str(), flags.get_coor_dir_str()]
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# napari: files written with  File > Save Selected Layer(s)  (labels layer: .tif/.tiff, shapes layer: .csv)
+# ----------------------------------------------------------------------------------------------------------------
+def read_napari_names(
+    roi_file: str, roi_extension: str, names_extension: str
+) -> dict:
+    """
+    napari does not save names in its labels/shapes files. They can be given in an optional text file next to the
+    ROI file: same name, but ending with <names_extension> instead of <roi_extension>. The labels and the shapes
+    reader use different names files, since label 1 and shape 1 are not the same ROI. It is a csv with the header
+    line 'index,name': for labels, index = the label value; for shapes, index = the shape index (the 'index'
+    column of the shapes csv). ROIs without an entry keep their number as label.
+    :return: dict, str(index) -> name
+    """
+    import pandas as pd
+
+    names_file = str(roi_file)[: -len(roi_extension)] + names_extension
+    if not Path(names_file).exists():
+        return {}
+
+    table = pd.read_csv(names_file, dtype=str, skipinitialspace=True)
+    names = {}
+    for index, name in zip(table["index"], table["name"]):
+        if isinstance(name, str) and name.strip():
+            names[str(int(index))] = name.strip()
+    logging.getLogger("VIEW").info(
+        "Loading napari ROI names", extra={"names_file": names_file}
+    )
+    return names
+
+
+class NAPARIlabelsIO(ILTISTiffROIFileIO):
+    """
+    Reads a napari *labels* layer saved as a tiff: a 2D integer image, 0 = background, every other value = one ROI.
+    The ROI label is the integer value as text ('1', '2', ...), or the name from the optional names file
+    <stem>.labels_names.csv (see read_napari_names), unless <labels> is given to read(), see ILTISTiffROIFileIO.read. A value may consist of several separate pieces; they form ONE ROI.
+    """
+
+    def __init__(self):
+        super().__init__()
+
+    @classmethod
+    def get_extension(cls):
+        return ".napari_labels.tiff"  # provisional name, adapt to your convention
+
+    @classmethod
+    def get_names_extension(cls):
+        return ".labels_names.csv"  # optional file with ROI names, see read_napari_names
+
+    @classmethod
+    def read_roi_file(cls, roi_file, flags) -> list[SpatialFootprintROIData]:
+        import tifffile
+
+        label_image = np.squeeze(tifffile.imread(roi_file))
+        if label_image.ndim != 2:
+            raise NotImplementedError(
+                f"Only 2D napari labels are supported, but {roi_file} has shape {label_image.shape}"
+            )
+
+        names = read_napari_names(
+            roi_file, cls.get_extension(), cls.get_names_extension()
+        )
+        roi_data = []
+        for value in np.unique(label_image):
+            if value == 0:
+                continue
+            roi = SpatialFootprintROIData(
+                spatial_footprint=(label_image == value).astype(float),
+                thresh=100,  # a PERCENTILE (0-100): 100 = only the pixels at the maximum of the normalised
+                # footprint, i.e. exactly the pixels of this label (the footprint is binary)
+                label=names.get(str(value), str(value)),
+            )
+            roi.roi_file = roi_file
+            roi_data.append(roi)
+
+        if len(roi_data) == 0:
+            logging.getLogger("VIEW").warning(
+                "napari labels file contains no ROI (all pixels are 0)",
+                extra={"roi_file": roi_file},
+            )
+        return roi_data
+
+
+class NAPARIshapesIO(ILTISTiffROIFileIO):
+    """
+    Reads a napari *shapes* layer saved as csv (columns index, shape-type, vertex-index, axis-0, axis-1).
+    Polygons, rectangles and ellipses become NAPARIShapeROIData objects, in the order of the file. The ROI label is
+    the shape index as text ('0', '1', ...), or the name from the optional names file <stem>.shapes_names.csv (see read_napari_names), unless
+    <labels> is given to read(), see ILTISTiffROIFileIO.read.
+    Lines and paths are not areas and raise an error. The csv does not contain the image size, but it is not needed
+    here: the mask is computed when the frame size is known.
+    """
+
+    def __init__(self):
+        super().__init__()
+
+    @classmethod
+    def get_extension(cls):
+        return ".napari_shapes.csv"  # provisional name, adapt to your convention
+
+    @classmethod
+    def get_names_extension(cls):
+        return ".shapes_names.csv"  # optional file with ROI names, see read_napari_names
+
+    @classmethod
+    def read_roi_file(cls, roi_file, flags) -> list[NAPARIShapeROIData]:
+        import pandas as pd
+
+        table = pd.read_csv(roi_file)
+        names = read_napari_names(
+            roi_file, cls.get_extension(), cls.get_names_extension()
+        )
+
+        roi_data = []
+        for index, shape_table in table.groupby("index", sort=True):
+            shape_table = shape_table.sort_values("vertex-index")
+            roi = NAPARIShapeROIData(
+                label=names.get(str(index), str(index)),
+                vertices=shape_table[["axis-0", "axis-1"]].to_numpy(dtype=float),
+                shape_type=shape_table["shape-type"].iloc[0],
+            )
+            roi.roi_file = roi_file
+            roi_data.append(roi)
+        return roi_data
+
+
 class NonFileUniformROIIO(BaseROIIO):
     def __init__(self):
 
@@ -375,6 +505,12 @@ def get_roi_io_class(RM_ROITrace):
     elif RM_ROITrace == 6:
         io_class = NonFileUniformROIIO
 
+    elif RM_ROITrace == 7:
+        io_class = NAPARIlabelsIO
+
+    elif RM_ROITrace == 8:
+        io_class = NAPARIshapesIO
+
     else:
         io_class = NonFileUniformROIIO
         # raise NotImplementedError(f"RM_ROITrace={RM_ROITrace}")
@@ -396,6 +532,8 @@ def get_roi_io_class_from_file_path(file_path: str):
         ILTISTextROIFileIO,
         ILTISTiffROIFileIO,
         ILTISAreaROIFileIO,
+        NAPARIlabelsIO,
+        NAPARIshapesIO,
     ]:
         if file_path.endswith(io_class.get_extension()):
             return io_class

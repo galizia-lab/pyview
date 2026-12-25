@@ -53,7 +53,9 @@ LE_loadExp = 20
 # On Windows, if you copy paths from the file explorer, make sure the string
 # below is always of the form r"......"
 # STG_MotherOfAllFolders = "/Users/galizia/Documents/DATA/lilith/"  # HD
-STG_MotherOfAllFolders = "/Volumes/AG_Galizia/LilithFilaferro/DATA/CONFOCAL/"  # server
+# STG_MotherOfAllFolders = "/Volumes/AG_Galizia/LilithFilaferro/DATA/CONFOCAL/"  # server
+# use dynamic path, if this is in 06_PROGS, then the mother folder is one level up
+STG_MotherOfAllFolders = pl.Path(__file__).parent.resolve()
 
 # Folder names in VIEW organization, inside STG_MotherOfAllFolders:
 # the "Data" folder containing the data ...
@@ -160,12 +162,13 @@ default_values['Comment'] = 'none'
 def parse_label(label):
     """
     Split a label like LF_261030_01_ISOE2_d55.lsm into its parts.
+    Now: LF_261210d_Cal520_PN_01_ISOE2_d40_PULSES
 
     :return: dict with
         animal        first two elements, 'LF_261030'
-        measu         third element, '01'
-        odour         first four characters of the fourth element, 'ISOE'
-        concentration the rest of the fourth element with a '-' in front,
+        measu         fifth element, '01'
+        odour         first four characters of the sixth element, 'ISOE'
+        concentration the rest of the sixth element with a '-' in front,
                       '-2'. Not yet converted to a number, see
                       parse_concentration.
     """
@@ -175,13 +178,23 @@ def parse_label(label):
             f"Cannot parse the file name '{label}': expected at least four "
             f"elements separated by '_', as in LF_261030_01_ISOE2_d55.lsm"
         )
-    odour_and_conc = elements[3]
+    odour_and_conc = elements[5] if len(elements) > 5 else elements[4]
+    animal = "_".join(elements[:2])
+    measu = elements[4]
+    odour = odour_and_conc[0:4]
+    concentration = "-" + odour_and_conc[4:]
+    pulses = False
+    if 'pulses' in label.lower():
+        logging.info(f"File name '{label}' contains 'pulses'; Use fixed values.")
+        pulses = True
     return {
-        "animal": "_".join(elements[:2]),
-        "measu": elements[2],
-        "odour": odour_and_conc[0:4],
-        "concentration": "-" + odour_and_conc[4:],
+        "animal": animal,
+        "measu": measu,
+        "odour": odour,
+        "concentration": concentration,
+        "pulses": pulses
     }
+
 
 
 def parse_concentration(text):
@@ -214,6 +227,13 @@ def custom_func(list_row: pd.Series, animal_tag: str) -> pd.Series:
     # NOTE: 'Animal' is not in default_values, so it is probably not written
     # to the list file.
     list_row["Animal"] = info["animal"]
+    # special treatment if 'pulses' is in animal name
+    if info["pulses"]:
+        #list_row["Odour"] = 6*info["odour"]
+        #list_row["OConc"] = 6*list_row["OConc"]
+        list_row["StimONms"] = '60000, 68000, 76000, 84000, 92000, 100000'
+        list_row["StimLen"] = 2000
+        list_row["Comment"] += "; Pulses: 6 stimuli, 1s each, 5s apart"
 
     return list_row
 

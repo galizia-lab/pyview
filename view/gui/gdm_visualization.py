@@ -13,10 +13,8 @@ from qtpy.QtWidgets import (
 )
 
 from view.python_core.gdm_generation import get_roi_gdm_traces_dict
-from view.python_core.overviews import (
-    colorize_overview_add_border_etc,
-    prep_overview_for_output,
-)
+from view.python_core.overviews import colorize_overview_add_border_etc
+from view.python_core.overviews.data_classes import prep_np_array_for_output
 
 
 class MplCanvas(FigureCanvasQTAgg):
@@ -101,7 +99,7 @@ class GDMViz(QMainWindow):
             size=4,
         )
 
-        overview_for_output = prep_overview_for_output(
+        overview_for_output = prep_np_array_for_output(
             self.overview_frame_clean
         )
         self.overview_canvas.axes.imshow(
